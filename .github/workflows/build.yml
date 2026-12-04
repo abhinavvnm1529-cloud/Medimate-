@@ -23,10 +23,11 @@ jobs:
           AI_CODE: ${{ secrets.AI_CODE }}
         run: |
           set -e
-          # Find the project no matter how it was uploaded: loose files, a zip, or a zip inside a zip.
-          # If several versions are present, the highest APP_VERSION wins.
+          # Finds every MediMate project in the repo root (zips, zips inside zips, or loose files),
+          # sorts them by APP_VERSION and MERGES them oldest -> newest. So an older full
+          # MediMate_Native zip supplies the base files and a newer update zip overrides them.
           python3 - <<'PY'
-          import glob, os, re, shutil, subprocess, zipfile
+          import glob, os, re, shutil, zipfile
           def unpack(src, dst):
               os.makedirs(dst, exist_ok=True)
               with zipfile.ZipFile(src) as z: z.extractall(dst)
@@ -53,9 +54,13 @@ jobs:
           if os.path.exists('package.json') and os.path.exists('www/index.html'): cands.append((ver('.'), '.')); print('found loose project files')
           if not cands: raise SystemExit('No MediMate project found. Upload the MediMate_Native zip to the repo root.')
           cands.sort(key=lambda c: c[0])
-          best = cands[-1][1]
-          print('USING', best, cands[-1][0])
-          open('/tmp/mm_root.txt', 'w').write(os.path.abspath(best))
+          merged = os.path.abspath('proj/merged')
+          os.makedirs(merged)
+          for v, r in cands:
+              print('merging', r, v)
+              shutil.copytree(r, merged, dirs_exist_ok=True, ignore=shutil.ignore_patterns('node_modules', '.git', 'proj'))
+          print('USING merged project, newest version', cands[-1][0])
+          open('/tmp/mm_root.txt', 'w').write(merged)
           PY
           ROOT=$(cat /tmp/mm_root.txt)
           cd "$ROOT"
